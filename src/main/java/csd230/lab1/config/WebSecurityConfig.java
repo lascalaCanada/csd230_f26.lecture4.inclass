@@ -18,6 +18,9 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter; // NEW
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import java.util.Arrays;
 
 
 @Configuration
@@ -42,9 +45,21 @@ public class WebSecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment) throws Exception {
+        // true only when the app runs with the render profile (the cloud)
+        boolean render = environment.acceptsProfiles(Profiles.of("render"));
         http
                 .authorizeHttpRequests((requests) -> requests
+                        // Cloud only: the H2 console is always denied
+                        .requestMatchers(request -> render && request.getRequestURI().startsWith("/h2-console")).denyAll()
+                        // Cloud only: public GET/HEAD for the React page paths and the built files (/assets)
+                        .requestMatchers(request -> render
+                                && ("GET".equals(request.getMethod()) || "HEAD".equals(request.getMethod()))
+                                && (Arrays.asList(RenderSpaConfig.DOCUMENT_PATHS).contains(request.getRequestURI())
+                                || request.getRequestURI().equals("/index.html")
+                                || request.getRequestURI().equals("/favicon.svg")
+                                || request.getRequestURI().equals("/icons.svg")
+                                || request.getRequestURI().startsWith("/assets/"))).permitAll()
                         // 1. Allow public access to specific endpoints
                         .requestMatchers(
                                 "/h2-console/**",
